@@ -51,15 +51,7 @@ router.get('/', async (req, res) => {
                    COALESCE(sv.nombre, su.nombre) AS sede_nombre,
                    b.nombre   AS base_nombre,
                    ev.nombre  AS estado,
-                   ev.color_hex,
-                   COALESCE(
-                       json_agg(
-                           json_build_object('nombre', sm.nombre, 'cantidad', vs.cantidad)
-                       ) FILTER (WHERE sm.id IS NOT NULL), '[]'
-                   ) AS suministros,
-                   COALESCE(
-                       json_agg(DISTINCT vf.url) FILTER (WHERE vf.id IS NOT NULL), '[]'
-                   ) AS fotos
+                   ev.color_hex
             FROM visitas v
             JOIN usuarios u2       ON v.tecnico_id   = u2.id
             JOIN unidades un       ON v.unidad_id    = un.id
@@ -67,12 +59,7 @@ router.get('/', async (req, res) => {
             LEFT JOIN sedes su     ON un.sede_id     = su.id
             LEFT JOIN bases b      ON v.base_id      = b.id
             JOIN estados_visita ev ON v.estado_id    = ev.id
-            LEFT JOIN visita_suministros vs ON v.id  = vs.visita_id
-            LEFT JOIN suministros sm        ON vs.suministro_id = sm.id
-            LEFT JOIN visita_fotos vf       ON v.id  = vf.visita_id
             ${whereClause}
-            GROUP BY v.id, u2.nombre, un.id, un.numero, sv.nombre, su.nombre,
-                     b.nombre, ev.nombre, ev.color_hex
             ORDER BY v.created_at DESC
         `;
 
@@ -91,6 +78,21 @@ router.get('/', async (req, res) => {
             for (const f of fotosRes.rows) {
                 if (!fotosPorVisita.has(f.visita_id)) fotosPorVisita.set(f.visita_id, []);
                 fotosPorVisita.get(f.visita_id).push(f);
+            }
+
+            // Cargar suministros en consulta separada (evita duplicación por cross-join)
+            const sumRes = await pool.query(
+                `SELECT vs.visita_id, sm.nombre, vs.cantidad
+                 FROM visita_suministros vs
+                 JOIN suministros sm ON vs.suministro_id = sm.id
+                 WHERE vs.visita_id = ANY($1)
+                 ORDER BY vs.visita_id, sm.nombre`,
+                [ids]
+            );
+            const sumPorVisita = new Map();
+            for (const s of sumRes.rows) {
+                if (!sumPorVisita.has(s.visita_id)) sumPorVisita.set(s.visita_id, []);
+                sumPorVisita.get(s.visita_id).push({ nombre: s.nombre, cantidad: s.cantidad });
             }
 
             // Cargar seguimientos_creado en una sola consulta (evita N+1)
@@ -117,6 +119,8 @@ router.get('/', async (req, res) => {
                 const fotos = fotosPorVisita.get(row.id) || [];
                 row.fotos_detalle = fotos;
                 row.fotos_count = fotos.length;
+                row.fotos = fotos.map(f => f.url);
+                row.suministros = sumPorVisita.get(row.id) || [];
                 row.seguimiento_creado = segCreadoPorVisita.get(row.id) || null;
                 row.seguimiento_resuelto = segResueltoPorVisita.get(row.id) || null;
             }

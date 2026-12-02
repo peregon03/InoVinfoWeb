@@ -198,14 +198,14 @@ function UnidadesPanel({ canEdit }: { canEdit: boolean }) {
           <button className="btn btn-primary" style={{ flexShrink: 0 }} onClick={crear}>Agregar</button>
         </div>
       )}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+      <div className="card" style={{ display: 'flex', gap: 8, marginBottom: 12, padding: '12px 16px', flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           placeholder="Buscar por número o placa..."
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
-          style={{ flex: 1 }}
+          style={{ flex: '1 1 300px', minWidth: 0, minHeight: 42, fontSize: '1rem' }}
         />
-        <select value={filtroSede} onChange={(e) => setFiltroSede(e.target.value)} style={{ minWidth: 120 }}>
+        <select value={filtroSede} onChange={(e) => setFiltroSede(e.target.value)} style={{ flex: '0 1 220px', minHeight: 42, fontSize: '1rem' }}>
           <option value="">Todas las sedes</option>
           {sedes.filter((s) => s.activa).map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
         </select>

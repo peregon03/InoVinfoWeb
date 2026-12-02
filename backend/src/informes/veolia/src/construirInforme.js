@@ -107,10 +107,19 @@ function armarBloques(visitas) {
     totalVisitas += delBloque.length;
     const referencia = regulares.length ? regulares[regulares.length - 1] : extraordinarias[extraordinarias.length - 1];
 
-    const filasMtto = [];
+    const filasMttoRaw = [];
     for (const v of delBloque) {
-      filasMtto.push(textoObservacion(v));
-      for (const s of v.suministros || []) filasMtto.push(textoSuministro(s));
+      filasMttoRaw.push(textoObservacion(v));
+      for (const s of v.suministros || []) filasMttoRaw.push(textoSuministro(s));
+    }
+    // Deduplicar textos idénticos (ej: múltiples visitas inoperativas generan la misma observación)
+    const filasMtto = [];
+    const textoVisto = new Set();
+    for (const texto of filasMttoRaw) {
+      if (!textoVisto.has(texto)) {
+        textoVisto.add(texto);
+        filasMtto.push(texto);
+      }
     }
 
     const actividades = [];

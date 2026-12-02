@@ -134,6 +134,7 @@ export default function Visita() {
   const savingRef = useRef(false)
   const [fotoProgress, setFotoProgress] = useState<{ current: number; total: number; failed: string[] } | null>(null)
   const [error, setError] = useState('')
+  const [errorIA, setErrorIA] = useState('')
   const [saved, setSaved] = useState(false)
   const [savedMsg, setSavedMsg] = useState('')
 
@@ -326,7 +327,7 @@ export default function Visita() {
     setObsEditada('')
     setShowObsPreview(false)
     setIaUsada(false)
-    setError('')
+    setErrorIA('')
 
     setIaLoading(true)
     try {
@@ -349,7 +350,7 @@ export default function Visita() {
       setIaResultado('')
       setObsEditada('')
       setShowObsPreview(false)
-      setError(err instanceof ApiError ? err.message : 'No se pudo estructurar con IA. Puedes continuar sin ella.')
+      setErrorIA(err instanceof ApiError ? err.message : 'No se pudo estructurar con IA. Puedes continuar sin ella.')
     } finally {
       setIaLoading(false)
     }
@@ -467,39 +468,40 @@ export default function Visita() {
 
       const visita = await api.post<{ id: number }>('/visitas', body)
 
-      // Subida de fotos una a una con reintentos automáticos (hasta 2 intentos extra)
+      // Subida de fotos con reintento automático hasta que todas suban
       const allFotos = [...fotosAntes, ...fotosDespues]
       if (allFotos.length > 0) {
-        const failed: string[] = []
         setFotoProgress({ current: 0, total: allFotos.length, failed: [] })
+        let pending = allFotos.map((_, i) => i)
+        let backoff = 0
 
-        for (let i = 0; i < allFotos.length; i++) {
-          let uploaded = false
-          for (let intento = 0; intento <= 2; intento++) {
+        while (pending.length > 0) {
+          if (backoff > 0) await new Promise(r => setTimeout(r, backoff))
+          const nextPending: number[] = []
+          let uploaded = allFotos.length - pending.length
+
+          for (const idx of pending) {
             try {
-              const blob = await procesarFoto(allFotos[i].file, unidad?.numero || '')
+              const blob = await procesarFoto(allFotos[idx].file, unidad?.numero || '')
               const fd = new FormData()
-              fd.append('foto', blob, `foto_${i}.jpg`)
-              fd.append('tipo', allFotos[i].tipo)
+              fd.append('foto', blob, `foto_${idx}.jpg`)
+              fd.append('tipo', allFotos[idx].tipo)
               await api.upload(`/visitas/${visita.id}/fotos`, fd)
-              uploaded = true
-              break
+              uploaded++
             } catch {
-              // Si quedan reintentos, continúa; si no, registra como fallida
-              if (intento === 2) {
-                failed.push(allFotos[i].preview)
-              }
+              nextPending.push(idx)
             }
+            setFotoProgress({
+              current: uploaded,
+              total: allFotos.length,
+              failed: nextPending.map(j => allFotos[j].preview),
+            })
           }
-          setFotoProgress({ current: i + 1, total: allFotos.length, failed: uploaded ? failed : [...failed] })
-        }
 
-        if (failed.length > 0) {
-          setFotoProgress((p) => p ? { ...p, failed } : null)
-          setError(`La visita se guardó pero ${failed.length} foto(s) fallaron. Puedes reintentar.`)
-          savingRef.current = false
-          setSaving(false)
-          return
+          pending = nextPending
+          if (pending.length > 0) {
+            backoff = backoff === 0 ? 2000 : Math.min(backoff * 2, 30000)
+          }
         }
       }
 
@@ -869,7 +871,7 @@ export default function Visita() {
           <p className="visita-help">Describe lo que encontraste. La IA lo redactará profesionalmente.</p>
           <textarea
             value={hallazgo}
-            onChange={(e) => { setHallazgo(e.target.value); setIaUsada(false) }}
+            onChange={(e) => { setHallazgo(e.target.value); setIaUsada(false); setErrorIA('') }}
             placeholder="Ej: la pantalla presenta rayas de colores por daño en la board"
             rows={3}
           />
@@ -890,6 +892,7 @@ export default function Visita() {
           {iaUsada && iaResultado && (
             <div className="ia-badge">Redactado por IA ✦</div>
           )}
+          {errorIA && <div className="alert alert-error" style={{ marginTop: 8, fontSize: '0.85rem' }}>{errorIA}</div>}
         </div>
       )}
 
@@ -1107,8 +1110,8 @@ export default function Visita() {
             />
           </div>
           {fotoProgress.failed.length > 0 && (
-            <p className="alert alert-error" style={{ marginTop: 8 }}>
-              {fotoProgress.failed.length} foto(s) fallaron
+            <p className="alert alert-error" style={{ marginTop: 8, background: '#fff3cd', color: '#856404', borderColor: '#ffc107' }}>
+              Reintentando {fotoProgress.failed.length} foto(s)...
             </p>
           )}
         </div>

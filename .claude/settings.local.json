@@ -18,7 +18,8 @@
       "Bash(cd:*)",
       "Bash(rm -rf backend/routes backend/lib backend/patches)",
       "Bash(rm -f backend/INSTRUCCIONES_INTEGRACION.md)",
-      "Bash(find 'D:/Michael/Electroinova/Desarrollos app/InovInfoWeb' -type f -name *.ts -o -name *.js)"
+      "Bash(find 'D:/Michael/Electroinova/Desarrollos app/InovInfoWeb' -type f -name *.ts -o -name *.js)",
+      "Bash(node_modules/.bin/tsc --noEmit)"
     ]
   }
 }
